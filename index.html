@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#111214" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LensSwap" />
+  <meta name="description" content="Private on-device batch face swap web app. Combine multiple reference photos for better angles, lighting, and skin tone — zero server uploads." />
+  <title>LensSwap — Private Batch Face Swap Studio</title>
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <circle cx="11" cy="14" r="7.5" stroke="#dfb170" stroke-width="2" />
+            <circle cx="17" cy="14" r="7.5" stroke="#f3f1ec" stroke-width="2" />
+            <circle cx="11" cy="14" r="1.4" fill="#dfb170" />
+            <circle cx="17" cy="14" r="1.4" fill="#f3f1ec" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>LensSwap</h1>
+          <span class="privacy-note">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            On-device · Zero uploads
+          </span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="model-status" class="status-indicator" title="Face landmark model status">
+          <span class="status-dot"></span>
+          <span id="model-status-text">Ready on demand</span>
+        </span>
+        <button id="btn-load-demo" class="btn btn-ghost btn-sm" type="button">
+          Load Demo
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Studio Layout -->
+    <main class="workspace">
+      <!-- Left Rail: Multi-Reference Source Identity + Blending Controls -->
+      <aside class="rail">
+        <!-- Source Face Bank -->
+        <section class="panel" aria-labelledby="heading-source">
+          <div class="panel-head">
+            <div>
+              <h2 id="heading-source">1. Source Identity</h2>
+              <p class="panel-sub">Add 2–6 angles of one person for sharper, pose-matched results.</p>
+            </div>
+            <span id="source-count" class="mono-badge">0 refs</span>
+          </div>
+
+          <!-- Upload Dropzone -->
+          <div id="source-dropzone" class="dropzone dropzone-compact" role="button" tabindex="0" aria-label="Add source reference photos">
+            <input id="source-input" type="file" accept="image/*" multiple hidden />
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <div class="dropzone-copy">
+              <strong>Add reference photos</strong>
+              <span>Front, slight left &amp; right angles work best</span>
+            </div>
+          </div>
+
+          <!-- Source Reference Grid -->
+          <div id="source-list" class="source-grid" aria-live="polite"></div>
+
+          <!-- Pose Coverage & Fused Atlas Preview -->
+          <div id="fusion-summary" class="fusion-summary hidden">
+            <div class="atlas-preview-wrap">
+              <canvas id="fused-atlas-canvas" width="256" height="256" aria-label="Fused multi-reference face atlas preview"></canvas>
+              <span class="atlas-tag">Fused Atlas</span>
+            </div>
+            <div class="fusion-meta">
+              <div class="fusion-stats">
+                <span class="stat-label">Active refs</span>
+                <strong id="fusion-active-count" class="mono">0</strong>
+              </div>
+              <div class="fusion-stats">
+                <span class="stat-label">Avg quality</span>
+                <strong id="fusion-avg-quality" class="mono">—</strong>
+              </div>
+              <div class="pose-coverage" aria-label="Angle coverage">
+                <span class="pose-chip" data-pose="left">Left</span>
+                <span class="pose-chip" data-pose="front">Front</span>
+                <span class="pose-chip" data-pose="right">Right</span>
+                <span class="pose-chip" data-pose="tilt">Up/Dn</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Visual Yaw x Pitch Angle Coverage Radar -->
+          <div id="angle-radar-wrap" class="angle-radar-wrap hidden">
+            <div class="angle-radar-head">
+              <span class="angle-radar-title">Angle Coverage Map</span>
+              <span class="angle-radar-legend">
+                <span><i class="dot-real"></i>Photo</span>
+                <span id="legend-mirrored"><i class="dot-mirror"></i>Mirrored</span>
+              </span>
+            </div>
+            <canvas id="angle-radar-canvas" width="320" height="148" aria-label="Map of covered head angles from uploaded source photos"></canvas>
+            <p id="angle-radar-tip" class="angle-radar-tip">Add left, right, or tilted shots to fill empty zones.</p>
+          </div>
+        </section>
+
+        <!-- Blending & Export Controls -->
+        <section class="panel controls-panel" aria-labelledby="heading-tuning">
+          <button id="toggle-tuning" class="panel-head panel-toggle" type="button" aria-expanded="true" aria-controls="tuning-body">
+            <div>
+              <h2 id="heading-tuning">Blend &amp; Output</h2>
+              <p class="panel-sub">Tune multi-image fusion, color, and lighting wrap.</p>
+            </div>
+            <svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+
+          <div id="tuning-body" class="tuning-body">
+            <div class="control-group">
+              <div class="slider-row">
+                <label for="ctrl-fusion">Multi-Ref Fusion</label>
+                <span id="val-fusion" class="mono-val">62%</span>
+              </div>
+              <input id="ctrl-fusion" type="range" min="0" max="100" value="62" />
+              <div class="slider-hint">
+                <span>Best pose match</span>
+                <span>Average all refs</span>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="slider-row">
+                <label for="ctrl-strength">Blend Strength</label>
+                <span id="val-strength" class="mono-val">94%</span>
+              </div>
+              <input id="ctrl-strength" type="range" min="20" max="100" value="94" />
+            </div>
+
+            <div class="control-group">
+              <div class="slider-row">
+                <label for="ctrl-color">Skin Color Match</label>
+                <span id="val-color" class="mono-val">82%</span>
+              </div>
+              <input id="ctrl-color" type="range" min="0" max="100" value="82" />
+            </div>
+
+            <div class="control-group">
+              <div class="slider-row">
+                <label for="ctrl-lighting">Lighting Wrap</label>
+                <span id="val-lighting" class="mono-val">60%</span>
+              </div>
+              <input id="ctrl-lighting" type="range" min="0" max="100" value="60" />
+            </div>
+
+            <div class="control-group">
+              <div class="slider-row">
+                <label for="ctrl-feather">Edge Feather</label>
+                <span id="val-feather" class="mono-val">55%</span>
+              </div>
+              <input id="ctrl-feather" type="range" min="10" max="100" value="55" />
+            </div>
+
+            <div class="control-group">
+              <div class="slider-row">
+                <label for="ctrl-detail">Crispness Boost</label>
+                <span id="val-detail" class="mono-val">22%</span>
+              </div>
+              <input id="ctrl-detail" type="range" min="0" max="100" value="22" />
+            </div>
+
+            <div class="toggle-list">
+              <label class="toggle-row" for="ctrl-mirror-angles">
+                <span>Mirror missing side angles</span>
+                <input id="ctrl-mirror-angles" type="checkbox" checked />
+              </label>
+              <label class="toggle-row" for="ctrl-preserve-mouth">
+                <span>Keep target open mouth / teeth</span>
+                <input id="ctrl-preserve-mouth" type="checkbox" checked />
+              </label>
+              <label class="toggle-row" for="ctrl-preserve-eyes">
+                <span>Keep target eyes / glasses glare</span>
+                <input id="ctrl-preserve-eyes" type="checkbox" />
+              </label>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="select-grid">
+              <label class="field">
+                <span>Target faces</span>
+                <select id="ctrl-face-mode">
+                  <option value="largest">Largest face</option>
+                  <option value="all">All detected faces</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Max resolution</span>
+                <select id="ctrl-max-res">
+                  <option value="1280">1280 px (Fast · Mobile)</option>
+                  <option value="1920" selected>1920 px (Balanced)</option>
+                  <option value="0">Original size</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Export format</span>
+                <select id="ctrl-format">
+                  <option value="image/jpeg" selected>JPEG</option>
+                  <option value="image/png">PNG</option>
+                  <option value="image/webp">WebP</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Quality</span>
+                <select id="ctrl-quality">
+                  <option value="0.95">95% (Best)</option>
+                  <option value="0.90" selected>90% (Standard)</option>
+                  <option value="0.80">80% (Compact)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Stage: Target Batch Queue & Actions -->
+      <section class="stage" aria-labelledby="heading-batch">
+        <div class="panel batch-panel">
+          <div class="panel-head batch-head">
+            <div>
+              <h2 id="heading-batch">2. Batch Target Queue</h2>
+              <p class="panel-sub">Select multiple photos to convert all at once in browser memory.</p>
+            </div>
+            <div class="batch-head-actions">
+              <button id="btn-clear-queue" class="btn btn-ghost btn-sm" type="button" disabled>Clear</button>
+              <button id="btn-add-targets-top" class="btn btn-secondary btn-sm" type="button">Add Photos</button>
+            </div>
+          </div>
+
+          <!-- Progress Strip (visible during/after batch run) -->
+          <div id="batch-progress-wrap" class="progress-wrap hidden" aria-live="polite">
+            <div class="progress-meta">
+              <span id="batch-progress-label">Converting 0 of 0…</span>
+              <span id="batch-progress-pct" class="mono">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="batch-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Empty / Add Dropzone -->
+          <div id="target-dropzone" class="dropzone dropzone-stage" role="button" tabindex="0" aria-label="Add target photos for batch conversion">
+            <input id="target-input" type="file" accept="image/*" multiple hidden />
+            <div class="dropzone-icon-ring" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="m21 15-5-5L5 21" />
+              </svg>
+            </div>
+            <strong>Drop target photos or tap to select batch</strong>
+            <span>JPG, PNG, WebP, or iPhone Photos multi-select · processed strictly offline</span>
+          </div>
+
+          <!-- Queue Grid -->
+          <div id="target-grid" class="target-grid" aria-live="polite"></div>
+
+          <!-- Action Footer Bar -->
+          <div class="action-bar">
+            <div class="action-info">
+              <span id="queue-summary" class="mono-muted">0 targets queued</span>
+            </div>
+            <div class="action-buttons">
+              <button id="btn-cancel-batch" class="btn btn-ghost hidden" type="button">Stop</button>
+              <button id="btn-retry-failed" class="btn btn-secondary hidden" type="button">Retry Failed</button>
+              <button id="btn-share-all" class="btn btn-secondary hidden" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                  <polyline points="16 6 12 2 8 6" />
+                  <line x1="12" y1="2" x2="12" y2="15" />
+                </svg>
+                Save to Photos
+              </button>
+              <button id="btn-download-zip" class="btn btn-secondary hidden" type="button">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Download ZIP
+              </button>
+              <button id="btn-run-batch" class="btn btn-primary" type="button" disabled>
+                Convert Batch
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle Tip Strip for iPhone Users -->
+        <p class="ios-tip">
+          <strong>iPhone tip:</strong> Open in Safari, tap <strong>Share → Add to Home Screen</strong> to install as a private offline app. Your images never leave your phone.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <!-- Before / After Compare Modal -->
+  <div id="compare-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="compare-title">
+    <div class="modal-backdrop" id="compare-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <div>
+          <h3 id="compare-title">Result Preview</h3>
+          <p id="compare-subtitle" class="mono-muted">—</p>
+        </div>
+        <div class="modal-head-actions">
+          <button id="btn-prev-item" class="icon-btn" type="button" aria-label="Previous image">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+          </button>
+          <button id="btn-next-item" class="icon-btn" type="button" aria-label="Next image">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg>
+          </button>
+          <button id="btn-close-modal" class="icon-btn" type="button" aria-label="Close preview">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="compare-stage">
+        <div id="compare-viewer" class="compare-viewer" style="--split: 50%">
+          <img id="compare-after" alt="Swapped face result" draggable="false" />
+          <div class="compare-before-clip">
+            <img id="compare-before" alt="Original target image" draggable="false" />
+          </div>
+          <div class="compare-divider" aria-hidden="true">
+            <div class="compare-handle">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m9 18-6-6 6-6M15 6l6 6-6 6" />
+              </svg>
+            </div>
+          </div>
+          <span class="compare-pill pill-before">Original</span>
+          <span class="compare-pill pill-after">Swapped</span>
+        </div>
+      </div>
+
+      <!-- Face picker & contribution readout -->
+      <div class="compare-meta">
+        <div id="compare-weights" class="weight-strip"></div>
+        <div id="compare-face-picker" class="face-picker hidden"></div>
+      </div>
+
+      <div class="modal-foot">
+        <button id="btn-reswap-one" class="btn btn-secondary" type="button">Re-swap with current settings</button>
+        <div class="modal-foot-right">
+          <button id="btn-share-one" class="btn btn-secondary hidden" type="button">Share / Save</button>
+          <button id="btn-download-one" class="btn btn-primary" type="button">Download Image</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-region" class="toast-region" aria-live="assertive"></div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
